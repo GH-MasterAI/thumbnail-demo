@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Master CMS — Thumbnail Dashboard Demo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.9/babel.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif; background: #F8F9FB; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 10px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useCallback } = React;
+
+const STATUS_LABELS = { available:"Available", in_progress:"In Progress", prompts_ready:"Prompts Ready", images_generating:"Generating", submitted:"Submitted", approved:"Approved", rejected:"Rejected" };
+const STATUS_COLORS = { available:"#10B981", in_progress:"#F59E0B", prompts_ready:"#8B5CF6", images_generating:"#3B82F6", submitted:"#06B6D4", approved:"#059669", rejected:"#EF4444" };
+const COLUMNS = [
+  { key:"mine", label:"My Active Work", icon:"🎨", emptyIcon:"🖌️", emptyText:"Claim episodes to start working", accent:"#F59E0B", statuses:["in_progress","prompts_ready","images_generating"] },
+  { key:"available", label:"Available", icon:"📋", emptyIcon:"✅", emptyText:"All episodes are claimed!", accent:"#10B981", statuses:["available"] },
+  { key:"submitted", label:"Submitted", icon:"📤", emptyIcon:"📭", emptyText:"Nothing submitted yet", accent:"#8B5CF6", statuses:["submitted"] },
+  { key:"approved", label:"Approved by Admin", icon:"✅", emptyIcon:"🏆", emptyText:"No approvals yet", accent:"#059669", statuses:["approved"] },
+];
+const PROMPT_META = { human:{label:"👤 Human",color:"#F59E0B"}, object:{label:"📦 Object",color:"#10B981"}, free_creative:{label:"🎨 Creative",color:"#8B5CF6"}, movie_poster:{label:"🎬 Poster",color:"#EF4444"} };
+const MOCK_THUMBS = [
+  "linear-gradient(135deg, #FF6B35 0%, #F7931E 40%, #FFD700 100%)",
+  "linear-gradient(135deg, #1A1A2E 0%, #16213E 40%, #0F3460 100%)",
+  "linear-gradient(135deg, #E94560 0%, #533483 50%, #0D1137 100%)",
+  "linear-gradient(135deg, #11998E 0%, #38EF7D 100%)",
+];
+
+// ─── MOCK PROMPT GENERATION (no API needed) ───
+function generateMockPrompts(title, category) {
+  const norm = title.split(" ").map(w => w.length >= 2 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  const words = title.replace(/[?!.,]/g, "").split(" ").filter(w => w.length > 3);
+  const kws = words.slice(0, 2).map(w => w.charAt(0).toUpperCase() + w.slice(1));
+  return {
+    title_raw: title, title_normalized: norm, keywords: kws,
+    mood_boards: [
+      { index:1, one_line_summary:"Bright editorial", palette:{hero_hex:"#F5F0E1",secondary_hex:"#1A237E",accent_hex:"#FFC107"}, lighting:"Soft window daylight from left, lifted shadows", time_of_day:"Late morning", film_stock:"Portra 160", emotional_register:"Calm authority, clarity", audience_anchor:"Viewer wants a clear answer" },
+      { index:2, one_line_summary:"Documentary reportage", palette:{hero_hex:"#5D4037",secondary_hex:"#F5F0E1",accent_hex:"#00695C"}, lighting:"Natural mid-afternoon through tall windows", time_of_day:"3pm afternoon", film_stock:"Portra 400", emotional_register:"Grounded, real", audience_anchor:"Viewer recognizes their own world" },
+      { index:3, one_line_summary:"Cinematic Bollywood", palette:{hero_hex:"#1A1A1A",secondary_hex:"#0D47A1",accent_hex:"#F5C842"}, lighting:"Hard tungsten key from above, deep rim cool blue", time_of_day:"Night", film_stock:"ARRI Alexa poster grade", emotional_register:"Dramatic gravitas", audience_anchor:"Viewer feels the stakes" },
+      { index:4, one_line_summary:"Dusk moody authority", palette:{hero_hex:"#2E2E2E",secondary_hex:"#FF8A1F",accent_hex:"#F5F0E1"}, lighting:"Tungsten practical lamps, deep cool shadows", time_of_day:"Dusk interior", film_stock:"Cinestill 800T", emotional_register:"Urgent-controlled reflection", audience_anchor:"Late evening decision-making" },
+    ],
+    prompts: [
+      { slot:1, type:"human", prompt:`Generate image and Use this title - "${norm}"\nhighlight these keywords ${kws.join(", ")} in title\n\n22-year-old Indian male, medium-brown skin tone (#8D6E63), wearing a crisp cream cotton kurta (#F5F0E1) with thin amber gold thread embroidery at the placket (#FFC107), seated at a polished walnut desk in a clean Indian middle-class living room. Soft window daylight from the left illuminates his face with lifted shadows, late morning glow. Behind him, a deep navy bookshelf (#1A237E) creates editorial separation. His expression shows focused concentration — brow slightly furrowed, lips pressed, eyes locked on a document. Shot on Portra 160 with warm grain and creamy highlights. Canon EOS R5, 85mm f/1.4, shallow depth of field. The scene conveys ${category.toLowerCase()} knowledge with calm authority.`, mood_board_index:1, mood_summary:"Bright editorial", reasoning:`The ${category} category needs a clear, authoritative human face — bright editorial register builds trust without fear-mongering.` },
+      { slot:2, type:"object", prompt:`Generate image and Use this title - "${norm}"\nhighlight these keywords ${kws.join(", ")} in title\n\nA weathered leather-bound notebook lies open on a dark mahogany desk (#5D4037), its pages filled with handwritten Hindi text and diagrams about ${category.toLowerCase()}. Beside it, a brass pen holder and a ceramic chai cup with steam curling upward. Natural mid-afternoon light pours through tall arched windows (#F5F0E1), casting warm rectangles across the desk surface. A small potted money plant adds a touch of teal-green (#00695C) as accent. The notebook fills 45% of the frame height, its pages sharp and readable. Shot on Portra 400 with natural grain, documentary warmth. The scene is grounded in Indian middle-class study aesthetics — real textures, real light, no artifice.`, mood_board_index:2, mood_summary:"Documentary reportage", reasoning:"An editorial still life of knowledge objects grounds the topic in tactile reality — the viewer recognizes the studious Indian home setting." },
+      { slot:3, type:"free_creative", prompt:`Generate image and Use this title - "${norm}"\nhighlight these keywords ${kws.join(", ")} in title\n\nA wide-angle shot of a bustling Indian chai stall at dusk, tungsten bulbs (#FF8A1F) strung overhead casting amber pools of light across the frame. In the foreground, a young Indian woman in a dark navy salwar (#2E2E2E) sits on a plastic chair, her phone screen glowing with ${category.toLowerCase()} content, face lit by the screen's cool blue light contrasting with the warm amber surroundings. Behind her, the chai stall's corrugated metal and handpainted signage (#F5F0E1 cream lettering) recede into depth. Shot on Cinestill 800T with heavy tungsten color cast and visible grain. The dusk interior register creates an urgent-controlled mood — viewer feels this is a real moment of late-evening reflection and decision-making.`, mood_board_index:4, mood_summary:"Dusk moody authority", reasoning:"An environmental street photography approach captures the real-world context where Indian viewers consume this content — at chai stalls, on phones, in the evening." },
+      { slot:4, type:"movie_poster", prompt:`Generate image and Use this title - "${norm}"\nhighlight these keywords ${kws.join(", ")} in title\n\nA dramatic cinematic movie poster composition: a 24-year-old Indian man in a jet-black blazer (#1A1A1A) stands against a deep midnight blue backdrop (#0D47A1), hard tungsten key light from directly above carving sharp shadows across his jawline and cheekbones. A golden accent light (#F5C842) rims his left shoulder, separating him from the background with theatrical precision. His expression is intense determination — FACS AU4 brow lowerer, AU7 lid tightener, jaw set. Below him, abstract golden typography-friendly surface where the title naturally sits. The composition references Gangs of Wasseypur key art — hero isolated with dramatic poster color treatment. Shot on ARRI Alexa poster grade with rich blacks and saturated color. Night setting, single-source dramatic lighting.`, mood_board_index:3, mood_summary:"Cinematic Bollywood", reasoning:`The movie poster approach frames ${category.toLowerCase()} as high-stakes cinema — the dramatic gravitas makes viewers feel the weight of the topic.` },
+    ],
+  };
+}
+
+const INITIAL_EPISODES = [
+  { id:"ep-001", episodeNumber:1, title:"FD aur SIP me kya hai difference?", showName:"Finance Explained", creatorName:"creator_11", category:"Stock Markets", script:"Saalon se hum ye sun rahe hain ki SIP best hai, lekin FD bhi safe hai. Toh asli farak kya hai? FD ek fixed-deposit hai jismein 6-7% return milta hai aur lock-in hota hai. SIP ek monthly investment hai equity mutual fund mein, jo long term mein 12-15% deta hai par market risk hota hai.", status:"available", claimedBy:null, createdAt:"2026-05-10T14:30:00Z" },
+  { id:"ep-002", episodeNumber:1, title:"Faceless Channel Se Paise Kab Aate Hain?", showName:"YT Secrets", creatorName:"creator_22", category:"YT/IG Mastery", script:"Bahut log faceless channel shuru karte hain lekin 3 mahine mein chhod dete hain. Asli timeline kya hai? AdSense approval 1000 subs + 4000 watch hours ke baad milta hai.", status:"available", claimedBy:null, createdAt:"2026-05-10T15:00:00Z" },
+  { id:"ep-003", episodeNumber:2, title:"Govt Job ya Sirf Samvida?", showName:"Sarkari Naukri Guide", creatorName:"creator_33", category:"Govt Jobs", script:"Aaj kal bahut si government vacancies contract basis par aa rahi hain. Samvida karmchari ko wahi kaam karna padta hai jo permanent employee karta hai lekin benefits nahi milte.", status:"in_progress", claimedBy:"designer1", claimedAt:"2026-05-11T09:00:00Z", createdAt:"2026-05-09T10:00:00Z" },
+  { id:"ep-004", episodeNumber:3, title:"Loan Lene Se Pehle Ye Dekho", showName:"Finance Explained", creatorName:"creator_11", category:"Finance", script:"Personal loan lena easy hai but dangerous bhi. Interest rate 12-24% hota hai.", status:"submitted", claimedBy:"designer2", createdAt:"2026-05-08T12:00:00Z" },
+  { id:"ep-005", episodeNumber:4, title:"AI Se Resume Banao 10 Minute Mein", showName:"AI Tips Daily", creatorName:"creator_44", category:"AI Tips", script:"ChatGPT aur Canva AI ke combo se aap ek professional resume 10 minute mein bana sakte ho.", status:"approved", claimedBy:"designer1", createdAt:"2026-05-07T08:00:00Z" },
+  { id:"ep-006", episodeNumber:5, title:"Scam Alert: Fake Trading App Se Bachke", showName:"Scam Watch", creatorName:"creator_55", category:"Scams", script:"Har hafte ek naya trading app aa raha hai jo 50% daily return promise karta hai. Ye sab Ponzi schemes hain.", status:"available", claimedBy:null, createdAt:"2026-05-11T06:00:00Z" },
+  { id:"ep-007", episodeNumber:1, title:"Kaise Ganga Ne Banaya Pehla EMPIRE", showName:"Secrets of India", creatorName:"creator_66", category:"Secrets of India", script:"Ganga ke kinaare hi duniya ki sabse purani civilizations bani.", status:"submitted", claimedBy:"designer3", createdAt:"2026-05-06T10:00:00Z" },
+  { id:"ep-008", episodeNumber:2, title:"YouTube Shorts Se Monthly 50K Kaise?", showName:"YT Secrets", creatorName:"creator_22", category:"YT/IG Mastery", script:"Shorts monetization ab India mein bhi live hai. RPM kam hai lekin volume se compensate hota hai.", status:"approved", claimedBy:"designer2", createdAt:"2026-05-05T11:00:00Z" },
+];
+
+function timeAgo(d) { const m=Math.floor((Date.now()-new Date(d).getTime())/60000); if(m<60) return m+"m ago"; const h=Math.floor(m/60); return h<24?h+"h ago":Math.floor(h/24)+"d ago"; }
+
+function Badge({status,small}) {
+  return <span style={{display:"inline-flex",alignItems:"center",gap:4,padding:small?"2px 7px":"3px 10px",borderRadius:20,fontSize:small?9.5:10.5,fontWeight:600,background:STATUS_COLORS[status]+"12",color:STATUS_COLORS[status],border:"1px solid "+STATUS_COLORS[status]+"22",whiteSpace:"nowrap"}}>
+    <span style={{width:5,height:5,borderRadius:"50%",background:STATUS_COLORS[status]}}/>
+    {STATUS_LABELS[status]}
+  </span>;
+}
+
+function PromptBlock({pr,epId,imageData,imageStatus,promptStatus,onGenImage,onSubmitPrompt,onEditPrompt,episodeSubmitted}) {
+  const [copied,setCopied]=useState(false);
+  const [editing,setEditing]=useState(false);
+  const [editText,setEditText]=useState(pr.prompt);
+  const meta=PROMPT_META[pr.type]||{};
+  const imgStat=imageStatus||"idle";
+  const pStat=promptStatus||"draft";
+  const isThisSubmitted=pStat==="submitted"||pStat==="approved";
+  const saveEdit=()=>{onEditPrompt(pr.slot,editText);setEditing(false);};
+  const cancelEdit=()=>{setEditText(pr.prompt);setEditing(false);};
+
+  return <div style={{background:"#fff",border:"1px solid "+(isThisSubmitted?"#8B5CF622":"#EAECF0"),borderRadius:11,overflow:"hidden",marginBottom:14,opacity:isThisSubmitted?0.7:1}}>
+    <div style={{padding:"9px 14px",borderBottom:"1px solid #EAECF0",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+      <div style={{display:"flex",alignItems:"center",gap:7}}>
+        <span style={{background:(meta.color||"#666")+"12",color:meta.color||"#666",padding:"2px 8px",borderRadius:5,fontSize:10.5,fontWeight:700}}>{meta.label}</span>
+        <span style={{fontSize:10.5,color:"#9CA3AF"}}>Board {pr.mood_board_index} · {pr.mood_summary}</span>
+      </div>
+      <div style={{display:"flex",gap:5,alignItems:"center"}}>
+        {isThisSubmitted && <span style={{fontSize:10,fontWeight:600,color:pStat==="approved"?"#059669":"#8B5CF6",background:pStat==="approved"?"#05966912":"#8B5CF612",padding:"2px 8px",borderRadius:10}}>{pStat==="approved"?"✅ Approved":"📤 Submitted"}</span>}
+        <button onClick={()=>{navigator.clipboard.writeText(pr.prompt);setCopied(true);setTimeout(()=>setCopied(false),2000);}} style={{background:copied?"#059669":"#F9FAFB",border:"1px solid #EAECF0",borderRadius:6,padding:"4px 11px",fontSize:10.5,cursor:"pointer",color:copied?"#fff":"#6B7280",fontFamily:"inherit",fontWeight:500}}>{copied?"✓ Copied":"📋 Copy"}</button>
+      </div>
+    </div>
+    <div style={{padding:14}}>
+      {editing ? <div>
+        <textarea value={editText} onChange={e=>setEditText(e.target.value)} style={{width:"100%",minHeight:160,background:"#FFFBEB",borderRadius:8,padding:12,fontSize:11,lineHeight:1.7,color:"#111827",fontFamily:"'SF Mono','Fira Code','Cascadia Code',monospace",border:"2px solid #F59E0B",boxSizing:"border-box",resize:"vertical"}}/>
+        <div style={{display:"flex",gap:6,marginTop:6}}>
+          <button onClick={saveEdit} style={{background:"#059669",color:"#fff",border:"none",borderRadius:6,padding:"5px 14px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>✓ Save changes</button>
+          <button onClick={cancelEdit} style={{background:"transparent",color:"#9CA3AF",border:"1px solid #EAECF0",borderRadius:6,padding:"5px 14px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Cancel</button>
+        </div>
+      </div> : <div style={{position:"relative"}}>
+        <div style={{background:"#F9FAFB",borderRadius:8,padding:12,fontSize:11,lineHeight:1.7,color:"#4B5563",fontFamily:"'SF Mono','Fira Code','Cascadia Code',monospace",maxHeight:180,overflowY:"auto",whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{pr.prompt}</div>
+        {!isThisSubmitted && <button onClick={()=>{setEditText(pr.prompt);setEditing(true);}} style={{position:"absolute",top:6,right:6,background:"#fff",border:"1px solid #EAECF0",borderRadius:5,padding:"3px 9px",fontSize:10,cursor:"pointer",color:"#6366F1",fontFamily:"inherit",fontWeight:600}}>✏️ Edit</button>}
+      </div>}
+      <div style={{marginTop:9,padding:"8px 11px",borderRadius:7,background:"#EEF2FF",fontSize:10.5,lineHeight:1.5}}>
+        <span style={{fontWeight:600,color:"#6366F1"}}>Reasoning: </span><span style={{color:"#4B5563"}}>{pr.reasoning}</span>
+      </div>
+      <div style={{marginTop:12}}>
+        {imgStat==="idle" && <div style={{borderRadius:9,border:"2px dashed #EAECF0",height:180,display:"flex",alignItems:"center",justifyContent:"center",flexDirection:"column",gap:8,background:"#F9FAFB"}}>
+          <span style={{fontSize:28}}>🖼️</span>
+          <span style={{fontSize:11,color:"#9CA3AF"}}>No image generated yet</span>
+          <button onClick={()=>onGenImage(pr.slot)} style={{background:"linear-gradient(135deg, #6366F1, #8B5CF6)",color:"#fff",border:"none",borderRadius:7,padding:"8px 20px",fontSize:11.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit",boxShadow:"0 2px 8px rgba(99,102,241,0.2)"}}>🎨 Generate image</button>
+        </div>}
+        {imgStat==="generating" && <div style={{borderRadius:9,border:"2px solid #6366F130",height:180,display:"flex",alignItems:"center",justifyContent:"center",flexDirection:"column",gap:8,background:"#F5F3FF"}}>
+          <div style={{width:40,height:40,border:"3px solid #E5E7EB",borderTopColor:"#6366F1",borderRadius:"50%",animation:"spin 1s linear infinite"}}/>
+          <span style={{fontSize:11,color:"#6366F1",fontWeight:500}}>Generating thumbnail…</span>
+        </div>}
+        {imgStat==="done" && imageData && <div style={{borderRadius:9,overflow:"hidden",border:"1px solid #EAECF0"}}>
+          <div style={{height:200,background:imageData.gradient,display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
+            <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:16}}>
+              <div style={{background:"rgba(0,0,0,0.45)",backdropFilter:"blur(4px)",borderRadius:10,padding:"14px 20px",maxWidth:"80%",textAlign:"center"}}>
+                <div style={{color:"#FFD700",fontSize:15,fontWeight:800,textShadow:"0 2px 4px rgba(0,0,0,0.4)",lineHeight:1.3}}>{imageData.title}</div>
+                <div style={{color:"rgba(255,255,255,0.7)",fontSize:9,marginTop:4}}>{meta.label} · Board {pr.mood_board_index}</div>
+              </div>
+            </div>
+            <div style={{position:"absolute",top:8,right:8,background:"rgba(0,0,0,0.5)",color:"#fff",padding:"3px 8px",borderRadius:5,fontSize:9,fontWeight:600}}>MOCK · 1280×720</div>
+          </div>
+          <div style={{padding:"8px 12px",background:"#F9FAFB",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+            <span style={{fontSize:10,color:"#6B7280"}}>⚡ {imageData.genTime}s · Mock image</span>
+            {!isThisSubmitted && <button onClick={()=>onGenImage(pr.slot)} style={{background:"transparent",border:"1px solid #EAECF0",borderRadius:5,padding:"3px 10px",fontSize:10,cursor:"pointer",color:"#6B7280",fontFamily:"inherit"}}>🔄 Regen</button>}
+          </div>
+        </div>}
+      </div>
+      {imgStat==="done" && pStat==="draft" && !episodeSubmitted && <button onClick={()=>onSubmitPrompt(pr.slot)} style={{marginTop:10,width:"100%",padding:"9px 16px",background:"linear-gradient(135deg, #059669, #10B981)",color:"#fff",border:"none",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",boxShadow:"0 3px 10px rgba(5,150,105,0.2)"}}>📤 Submit this thumbnail for review</button>}
+      {isThisSubmitted && <div style={{marginTop:10,textAlign:"center",padding:"8px 0",fontSize:11,color:"#8B5CF6",fontWeight:500}}>{pStat==="approved"?"✅ Approved by admin":"⏳ Waiting for admin review…"}</div>}
+    </div>
+  </div>;
+}
+
+function App() {
+  const [designer]=useState({id:"designer1",name:"designer1",email:"designer1@eloelo.in"});
+  const [episodes,setEpisodes]=useState(INITIAL_EPISODES);
+  const [view,setView]=useState("queue");
+  const [selectedEp,setSelectedEp]=useState(null);
+  const [genData,setGenData]=useState({});
+  const [imageStore,setImageStore]=useState({});
+  const [imageStatus,setImageStatus]=useState({});
+  const [promptStatuses,setPromptStatuses]=useState({});
+  const [generating,setGenerating]=useState(false);
+  const [genMsg,setGenMsg]=useState("");
+  const [notes,setNotes]=useState({});
+  const [pTab,setPTab]=useState(1);
+
+  const claim=id=>setEpisodes(p=>p.map(e=>e.id===id?{...e,status:"in_progress",claimedBy:designer.id,claimedAt:new Date().toISOString()}:e));
+  const release=id=>{
+    setEpisodes(p=>p.map(e=>e.id===id?{...e,status:"available",claimedBy:null,claimedAt:null}:e));
+    setGenData(p=>{const n={...p};delete n[id];return n;});
+    setImageStore(p=>{const n={...p};delete n[id];return n;});
+    setImageStatus(p=>{const n={...p};delete n[id];return n;});
+    setPromptStatuses(p=>{const n={...p};delete n[id];return n;});
+    if(selectedEp?.id===id){setSelectedEp(null);setView("queue");}
+  };
+  const openWork=ep=>{setSelectedEp(ep);setView("workspace");setPTab(1);};
+
+  // ─── MOCK PROMPT GENERATION (simulates 2s delay) ───
+  const genPrompts=async(ep)=>{
+    setGenerating(true);setGenMsg("Analyzing script & category…");
+    await new Promise(r=>setTimeout(r,800));
+    setGenMsg("Generating mood boards & prompts…");
+    await new Promise(r=>setTimeout(r,1500));
+    const parsed=generateMockPrompts(ep.title,ep.category);
+    setGenData(p=>({...p,[ep.id]:parsed}));
+    setEpisodes(p=>p.map(e=>e.id===ep.id?{...e,status:"prompts_ready"}:e));
+    setPromptStatuses(p=>({...p,[ep.id]:{1:"draft",2:"draft",3:"draft",4:"draft"}}));
+    setImageStatus(p=>({...p,[ep.id]:{1:"idle",2:"idle",3:"idle",4:"idle"}}));
+    setGenMsg("Done ✓");setTimeout(()=>setGenMsg(""),1500);
+    setGenerating(false);
+  };
+
+  const genImage=useCallback((epId,slot,title)=>{
+    setImageStatus(p=>({...p,[epId]:{...(p[epId]||{}),[slot]:"generating"}}));
+    const delay=2000+Math.random()*2000;
+    setTimeout(()=>{
+      setImageStore(p=>({...p,[epId]:{...(p[epId]||{}),[slot]:{gradient:MOCK_THUMBS[(slot-1)%MOCK_THUMBS.length],title,genTime:(delay/1000).toFixed(1)}}}));
+      setImageStatus(p=>({...p,[epId]:{...(p[epId]||{}),[slot]:"done"}}));
+    },delay);
+  },[]);
+
+  const submitPrompt=useCallback((epId,slot)=>{
+    setPromptStatuses(p=>({...p,[epId]:{...(p[epId]||{}),[slot]:"submitted"}}));
+    setEpisodes(p=>p.map(e=>e.id===epId?{...e,status:"submitted"}:e));
+  },[]);
+
+  const editGenData=useCallback((epId,path,value)=>{
+    setGenData(prev=>{
+      const d={...prev};const obj={...d[epId]};
+      if(path==="title_normalized") obj.title_normalized=value;
+      else if(path==="keywords") obj.keywords=value;
+      else if(path.startsWith("prompt_")){const slot=parseInt(path.split("_")[1]);obj.prompts=obj.prompts.map(p=>p.slot===slot?{...p,prompt:value}:p);}
+      d[epId]=obj;return d;
+    });
+  },[]);
+
+  const getColEps=col=>col.key==="mine"?episodes.filter(e=>e.claimedBy===designer.id&&col.statuses.includes(e.status)):episodes.filter(e=>col.statuses.includes(e.status));
+
+  const Card=({ep,colKey})=>{
+    const mine=ep.claimedBy===designer.id;
+    const canOpen=mine&&["in_progress","prompts_ready","images_generating"].includes(ep.status);
+    const ps=promptStatuses[ep.id]||{};
+    const submittedSlot=Object.entries(ps).find(([,s])=>s==="submitted"||s==="approved");
+    return <div onClick={()=>canOpen&&openWork(ep)} style={{background:"#fff",borderRadius:11,border:"1px solid #EAECF0",padding:"13px 14px",cursor:canOpen?"pointer":"default",transition:"all 0.15s",boxShadow:"0 1px 2px rgba(0,0,0,0.03)"}}
+      onMouseEnter={e=>{if(canOpen){e.currentTarget.style.borderColor="#818CF8";e.currentTarget.style.boxShadow="0 3px 12px rgba(99,102,241,0.10)";}}}
+      onMouseLeave={e=>{e.currentTarget.style.borderColor="#EAECF0";e.currentTarget.style.boxShadow="0 1px 2px rgba(0,0,0,0.03)";}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:7}}>
+        <div style={{display:"flex",alignItems:"center",gap:5}}>
+          <span style={{background:"#EEF2FF",color:"#6366F1",fontSize:9.5,fontWeight:700,padding:"2px 6px",borderRadius:4}}>Ep {ep.episodeNumber}</span>
+          <span style={{fontSize:10.5,color:"#9CA3AF"}}>{ep.showName}</span>
+        </div>
+        <Badge status={ep.status} small/>
+      </div>
+      <h4 style={{fontSize:12.5,fontWeight:600,color:"#111827",margin:"0 0 5px",lineHeight:1.35}}>{ep.title}</h4>
+      <div style={{fontSize:10.5,color:"#9CA3AF",marginBottom:8,display:"flex",gap:4,flexWrap:"wrap",alignItems:"center"}}>
+        <span style={{background:"#F3F4F6",padding:"1px 5px",borderRadius:3,fontSize:9.5,fontWeight:600,color:"#6B7280"}}>{ep.category}</span>
+        <span>·</span><span>{ep.creatorName}</span><span>·</span><span>{timeAgo(ep.createdAt)}</span>
+      </div>
+      {ep.script && <div style={{background:"#F9FAFB",borderRadius:6,padding:"6px 8px",fontSize:10.5,color:"#6B7280",lineHeight:1.45,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden",marginBottom:9}}>{ep.script.slice(0,110)}…</div>}
+      {submittedSlot&&(colKey==="submitted"||colKey==="mine")&&<div style={{fontSize:10,color:"#8B5CF6",fontWeight:600,marginBottom:7}}>📤 P{submittedSlot[0]} submitted</div>}
+      {ep.claimedBy&&colKey!=="mine"&&colKey!=="available"&&<div style={{fontSize:10.5,color:"#9CA3AF",marginBottom:7,display:"flex",alignItems:"center",gap:4}}>
+        <span style={{width:16,height:16,borderRadius:"50%",background:"#6366F1",color:"#fff",fontSize:8,fontWeight:700,display:"inline-flex",alignItems:"center",justifyContent:"center"}}>{ep.claimedBy[0].toUpperCase()}</span>{ep.claimedBy}
+      </div>}
+      <div style={{display:"flex",gap:5}}>
+        {colKey==="available"&&ep.status==="available"&&<button onClick={e=>{e.stopPropagation();claim(ep.id);}} style={{flex:1,background:"#6366F1",color:"#fff",border:"none",borderRadius:6,padding:"6px 0",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>🎨 Claim</button>}
+        {canOpen&&<><button onClick={e=>{e.stopPropagation();openWork(ep);}} style={{flex:1,background:"#6366F1",color:"#fff",border:"none",borderRadius:6,padding:"6px 0",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Open →</button><button onClick={e=>{e.stopPropagation();release(ep.id);}} style={{background:"transparent",color:"#9CA3AF",border:"1px solid #EAECF0",borderRadius:6,padding:"6px 9px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}} title="Release">↩</button></>}
+      </div>
+    </div>;
+  };
+
+  const QueueView=()=><div style={{height:"100%",display:"flex",flexDirection:"column"}}>
+    <div style={{padding:"22px 24px 14px",flexShrink:0}}>
+      <h1 style={{fontSize:20,fontWeight:700,color:"#111827",margin:0}}>Thumbnail Queue</h1>
+      <p style={{fontSize:12,color:"#9CA3AF",margin:"4px 0 0"}}>{episodes.length} total · {episodes.filter(e=>e.status==="available").length} available</p>
+    </div>
+    <div style={{flex:1,display:"flex",gap:14,overflowX:"auto",padding:"0 24px 20px",alignItems:"flex-start"}}>
+      {COLUMNS.map(col=>{const eps=getColEps(col);return <div key={col.key} style={{minWidth:270,maxWidth:310,flex:"1 0 270px",display:"flex",flexDirection:"column",background:"#F3F4F6",borderRadius:13,maxHeight:"calc(100vh - 130px)"}}>
+        <div style={{padding:"13px 14px 9px",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+          <div style={{display:"flex",alignItems:"center",gap:7}}><span style={{fontSize:14}}>{col.icon}</span><span style={{fontSize:12.5,fontWeight:700,color:"#111827"}}>{col.label}</span></div>
+          <span style={{background:col.accent+"15",color:col.accent,fontSize:10.5,fontWeight:700,padding:"2px 8px",borderRadius:9}}>{eps.length}</span>
+        </div>
+        <div style={{flex:1,overflowY:"auto",padding:"0 8px 10px",display:"flex",flexDirection:"column",gap:8}}>
+          {eps.length===0?<div style={{textAlign:"center",padding:"32px 14px",color:"#9CA3AF"}}><div style={{fontSize:26,marginBottom:6}}>{col.emptyIcon}</div><div style={{fontSize:11}}>{col.emptyText}</div></div>:eps.map(ep=><Card key={ep.id} ep={ep} colKey={col.key}/>)}
+        </div>
+      </div>;})}
+    </div>
+  </div>;
+
+  const WorkspaceView=()=>{
+    const ep=selectedEp;
+    if(!ep) return <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"70vh",gap:12}}>
+      <span style={{fontSize:44}}>🎨</span><h2 style={{fontSize:17,fontWeight:600,color:"#111827",margin:0}}>Select an episode</h2>
+      <button onClick={()=>setView("queue")} style={{marginTop:6,background:"#6366F1",color:"#fff",border:"none",borderRadius:7,padding:"9px 22px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Go to Queue</button>
+    </div>;
+    const data=genData[ep.id];const epImages=imageStore[ep.id]||{};const epImgStatus=imageStatus[ep.id]||{};const epPromptStatus=promptStatuses[ep.id]||{};
+    const imagesGenerated=Object.values(epImgStatus).filter(s=>s==="done").length;
+    const episodeSubmitted=ep.status==="submitted"||ep.status==="approved";
+    const submittedSlot=Object.entries(epPromptStatus).find(([,s])=>s==="submitted"||s==="approved");
+
+    return <div style={{padding:"22px 28px",maxWidth:920,margin:"0 auto"}}>
+      <button onClick={()=>{setSelectedEp(null);setView("queue");}} style={{background:"none",border:"none",color:"#6366F1",fontSize:12,cursor:"pointer",padding:0,marginBottom:10,fontFamily:"inherit",fontWeight:600}}>← Back to Queue</button>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:22}}>
+        <div><h1 style={{fontSize:19,fontWeight:700,color:"#111827",margin:0,lineHeight:1.35}}>{ep.title}</h1>
+          <div style={{fontSize:11.5,color:"#9CA3AF",marginTop:5,display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+            <span style={{background:"#EEF2FF",color:"#6366F1",padding:"1px 6px",borderRadius:4,fontSize:9.5,fontWeight:700}}>Ep {ep.episodeNumber}</span>
+            <span>{ep.showName}</span><span>·</span><span>by {ep.creatorName}</span><span>·</span><span>{ep.category}</span>
+          </div>
+        </div>
+        <Badge status={ep.status}/>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:18}}>
+        <div style={{background:"#fff",border:"1px solid #EAECF0",borderRadius:11,padding:15}}>
+          <h3 style={{fontSize:12.5,fontWeight:600,color:"#111827",margin:"0 0 8px"}}>📜 Creator's Script</h3>
+          <div style={{background:"#F9FAFB",borderRadius:7,padding:11,fontSize:11.5,lineHeight:1.65,color:"#4B5563",maxHeight:130,overflowY:"auto"}}>{ep.script||"No script"}</div>
+        </div>
+        <div style={{background:"#fff",border:"1px solid #EAECF0",borderRadius:11,padding:15}}>
+          <h3 style={{fontSize:12.5,fontWeight:600,color:"#111827",margin:"0 0 8px"}}>💡 Your Creative Note</h3>
+          <textarea value={notes[ep.id]||""} onChange={e=>setNotes(p=>({...p,[ep.id]:e.target.value}))} placeholder="Optional — e.g. 'make it dramatic'" style={{width:"100%",minHeight:90,background:"#F9FAFB",border:"1px solid #EAECF0",borderRadius:7,padding:11,fontSize:11.5,color:"#111827",resize:"vertical",fontFamily:"inherit",lineHeight:1.55,boxSizing:"border-box"}}/>
+        </div>
+      </div>
+      {!data && <button onClick={()=>genPrompts(ep)} disabled={generating} style={{width:"100%",padding:"12px 20px",background:generating?"#9CA3AF":"linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",color:"#fff",border:"none",borderRadius:10,fontSize:13.5,fontWeight:700,cursor:generating?"wait":"pointer",fontFamily:"inherit",marginBottom:18,boxShadow:generating?"none":"0 4px 14px rgba(99,102,241,0.22)"}}>{generating?"⏳ "+genMsg:"⚡ Generate Thumbnail Prompts"}</button>}
+      {data && <>
+        <div style={{background:"#fff",border:"1px solid #EAECF0",borderRadius:11,padding:"12px 16px",marginBottom:14}}>
+          <div style={{display:"flex",gap:14,alignItems:"flex-start",flexWrap:"wrap"}}>
+            <div style={{flex:"1 1 300px"}}>
+              <div style={{fontSize:9.5,color:"#9CA3AF",textTransform:"uppercase",letterSpacing:0.7,marginBottom:4,display:"flex",alignItems:"center",gap:4}}>Normalized title <span style={{fontSize:8,color:"#F59E0B",fontWeight:600,background:"#F59E0B12",padding:"1px 5px",borderRadius:3}}>editable</span></div>
+              <input value={data.title_normalized||""} onChange={e=>editGenData(ep.id,"title_normalized",e.target.value)} style={{width:"100%",fontSize:13.5,fontWeight:700,color:"#111827",border:"1px solid #EAECF0",borderRadius:6,padding:"6px 10px",fontFamily:"inherit",boxSizing:"border-box",background:"#FEFCE8"}}/>
+            </div>
+            <div style={{flex:"0 1 240px"}}>
+              <div style={{fontSize:9.5,color:"#9CA3AF",textTransform:"uppercase",letterSpacing:0.7,marginBottom:4,display:"flex",alignItems:"center",gap:4}}>Keywords <span style={{fontSize:8,color:"#F59E0B",fontWeight:600,background:"#F59E0B12",padding:"1px 5px",borderRadius:3}}>editable</span></div>
+              <input value={(data.keywords||[]).join(", ")} onChange={e=>editGenData(ep.id,"keywords",e.target.value.split(",").map(s=>s.trim()).filter(Boolean))} style={{width:"100%",fontSize:12,fontWeight:600,color:"#6366F1",border:"1px solid #EAECF0",borderRadius:6,padding:"6px 10px",fontFamily:"inherit",boxSizing:"border-box",background:"#FEFCE8"}}/>
+            </div>
+            <div style={{flex:"0 0 auto",textAlign:"center"}}>
+              <div style={{fontSize:9.5,color:"#9CA3AF",textTransform:"uppercase",letterSpacing:0.7,marginBottom:4}}>Images</div>
+              <span style={{fontSize:13,color:"#3B82F6",fontWeight:700}}>🖼 {imagesGenerated}/4</span>
+            </div>
+          </div>
+          {episodeSubmitted&&submittedSlot&&<div style={{marginTop:10,padding:"8px 12px",background:"#EEF2FF",borderRadius:7,display:"flex",alignItems:"center",gap:6,fontSize:11.5}}>
+            <span style={{color:"#6366F1",fontWeight:600}}>📤 P{submittedSlot[0]} submitted for admin review</span>
+          </div>}
+        </div>
+        {imagesGenerated<4&&<button onClick={()=>{[1,2,3,4].forEach(slot=>{if((epImgStatus[slot]||"idle")==="idle") genImage(ep.id,slot,data.title_normalized||ep.title);});}} style={{width:"100%",padding:"10px 16px",marginBottom:14,background:"linear-gradient(135deg, #3B82F6, #2563EB)",color:"#fff",border:"none",borderRadius:9,fontSize:12.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit",boxShadow:"0 3px 10px rgba(37,99,235,0.2)"}}>🎨 Generate all images ({4-imagesGenerated} remaining)</button>}
+        <div style={{marginBottom:14}}>
+          <h3 style={{fontSize:12.5,fontWeight:600,color:"#111827",marginBottom:9}}>🎭 Mood Boards</h3>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:9}}>
+            {data.mood_boards?.map(b=>{const active=data.prompts?.[pTab-1]?.mood_board_index===b.index;return <div key={b.index} style={{background:active?"#EEF2FF":"#fff",border:"1.5px solid "+(active?"#6366F1":"#EAECF0"),borderRadius:10,padding:11,transition:"all 0.12s"}}>
+              <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:7}}><span style={{background:"#6366F1",color:"#fff",width:18,height:18,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9.5,fontWeight:700}}>{b.index}</span><span style={{fontSize:10.5,fontWeight:600,color:"#111827",lineHeight:1.25}}>{b.one_line_summary}</span></div>
+              <div style={{display:"flex",gap:4,marginBottom:7}}>{[b.palette?.hero_hex,b.palette?.secondary_hex,b.palette?.accent_hex].filter(Boolean).map((hex,i)=><div key={i} style={{textAlign:"center"}}><div style={{width:26,height:26,borderRadius:5,background:hex,border:"1px solid rgba(0,0,0,0.06)"}}/><span style={{fontSize:7.5,color:"#9CA3AF",fontFamily:"monospace"}}>{hex}</span></div>)}</div>
+              <div style={{fontSize:9.5,color:"#6B7280",lineHeight:1.45}}><div>🔆 {b.time_of_day}</div><div>🎞️ {b.film_stock}</div><div style={{marginTop:2,fontStyle:"italic",color:"#9CA3AF"}}>{b.emotional_register}</div></div>
+            </div>;})}
+          </div>
+        </div>
+        <div style={{display:"flex",gap:2,marginBottom:12,background:"#F3F4F6",borderRadius:9,padding:3}}>
+          {[{s:1,l:"P1 Human",c:"#F59E0B"},{s:2,l:"P2 Object",c:"#10B981"},{s:3,l:"P3 Creative",c:"#8B5CF6"},{s:4,l:"P4 Poster",c:"#EF4444"}].map(t=>{
+            const ps=epPromptStatus[t.s]||"draft";const is=epImgStatus[t.s]||"idle";
+            return <button key={t.s} onClick={()=>setPTab(t.s)} style={{flex:1,padding:"8px 4px",border:"none",borderRadius:7,background:pTab===t.s?"#fff":"transparent",color:pTab===t.s?t.c:"#9CA3AF",fontSize:11.5,fontWeight:pTab===t.s?700:500,cursor:"pointer",fontFamily:"inherit",boxShadow:pTab===t.s?"0 1px 3px rgba(0,0,0,0.05)":"none"}}>
+              {t.l}<span style={{display:"inline-block",width:6,height:6,borderRadius:"50%",marginLeft:4,background:ps==="submitted"?"#8B5CF6":ps==="approved"?"#059669":is==="done"?"#3B82F6":is==="generating"?"#F59E0B":"#D1D5DB"}}/>
+            </button>;
+          })}
+        </div>
+        {data.prompts?.filter(p=>p.slot===pTab).map(pr=><PromptBlock key={pr.slot} pr={pr} epId={ep.id} imageData={epImages[pr.slot]} imageStatus={epImgStatus[pr.slot]||"idle"} promptStatus={epPromptStatus[pr.slot]||"draft"} onGenImage={slot=>genImage(ep.id,slot,data.title_normalized||ep.title)} onSubmitPrompt={slot=>submitPrompt(ep.id,slot)} onEditPrompt={(slot,text)=>editGenData(ep.id,"prompt_"+slot,text)} episodeSubmitted={episodeSubmitted}/>)}
+        <button onClick={()=>{setGenData(p=>{const n={...p};delete n[ep.id];return n;});setImageStore(p=>{const n={...p};delete n[ep.id];return n;});setImageStatus(p=>{const n={...p};delete n[ep.id];return n;});setPromptStatuses(p=>{const n={...p};delete n[ep.id];return n;});setEpisodes(p=>p.map(e=>e.id===ep.id?{...e,status:"in_progress"}:e));}} style={{width:"100%",marginTop:6,padding:"10px 18px",background:"#F9FAFB",border:"1px solid #EAECF0",borderRadius:8,fontSize:12.5,fontWeight:600,cursor:"pointer",color:"#6B7280",fontFamily:"inherit"}}>🔄 Regenerate everything</button>
+      </>}
+    </div>;
+  };
+
+  const ProfileView=()=>{
+    const all=episodes.filter(e=>e.claimedBy===designer.id);const done=all.filter(e=>["submitted","approved"].includes(e.status));const active=all.filter(e=>["in_progress","prompts_ready","images_generating"].includes(e.status));
+    return <div style={{padding:"22px 28px",maxWidth:560}}>
+      <h1 style={{fontSize:20,fontWeight:700,color:"#111827",marginBottom:20}}>My Profile</h1>
+      <div style={{background:"#fff",border:"1px solid #EAECF0",borderRadius:13,padding:22}}>
+        <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:18}}>
+          <div style={{width:48,height:48,borderRadius:"50%",background:"#6366F1",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:18,fontWeight:700}}>{designer.name[0].toUpperCase()}</div>
+          <div><h2 style={{fontSize:16,fontWeight:600,color:"#111827",margin:0}}>{designer.name}</h2><p style={{fontSize:11,color:"#9CA3AF",margin:"2px 0 0"}}>{designer.email}</p></div>
+        </div>
+        <div style={{display:"flex",gap:10}}>
+          {[{l:"Active",v:active.length,c:"#F59E0B"},{l:"Submitted",v:done.length,c:"#10B981"},{l:"Total",v:all.length,c:"#6366F1"}].map(s=><div key={s.l} style={{flex:1,background:"#F9FAFB",borderRadius:9,padding:14,textAlign:"center"}}><div style={{fontSize:24,fontWeight:700,color:s.c}}>{s.v}</div><div style={{fontSize:10.5,color:"#9CA3AF",marginTop:3}}>{s.l}</div></div>)}
+        </div>
+      </div>
+    </div>;
+  };
+
+  const navs=[{icon:"📋",label:"Queue",v:"queue",cnt:episodes.filter(e=>e.status==="available").length},{icon:"🎨",label:"Workspace",v:"workspace",cnt:episodes.filter(e=>e.claimedBy===designer.id&&["in_progress","prompts_ready","images_generating"].includes(e.status)).length},{icon:"👤",label:"Profile",v:"profile"}];
+
+  return <div style={{fontFamily:"'DM Sans','Segoe UI',system-ui,sans-serif",background:"#F8F9FB",minHeight:"100vh",display:"flex"}}>
+    <aside style={{width:190,background:"#fff",borderRight:"1px solid #EAECF0",padding:"16px 8px",display:"flex",flexDirection:"column",position:"sticky",top:0,height:"100vh",boxSizing:"border-box",flexShrink:0}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,padding:"0 8px",marginBottom:24}}>
+        <div style={{width:28,height:28,borderRadius:7,background:"linear-gradient(135deg, #6366F1, #8B5CF6)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:13,fontWeight:800}}>M</div>
+        <span style={{fontSize:13.5,fontWeight:700,color:"#111827"}}>Master CMS</span>
+      </div>
+      <div style={{display:"flex",flexDirection:"column",gap:1}}>
+        {navs.map(n=><button key={n.v} onClick={()=>{setView(n.v);if(n.v!=="workspace") setSelectedEp(null);}} style={{display:"flex",alignItems:"center",gap:8,width:"100%",padding:"9px 12px",border:"none",borderRadius:8,cursor:"pointer",background:view===n.v?"#6366F1":"transparent",color:view===n.v?"#fff":"#6B7280",fontSize:12.5,fontWeight:view===n.v?600:400,fontFamily:"inherit",transition:"all 0.12s"}}>
+          <span style={{fontSize:15}}>{n.icon}</span><span style={{flex:1,textAlign:"left"}}>{n.label}</span>
+          {n.cnt>0&&<span style={{background:view===n.v?"rgba(255,255,255,0.2)":"#6366F1",color:"#fff",borderRadius:7,padding:"1px 6px",fontSize:9.5,fontWeight:700}}>{n.cnt}</span>}
+        </button>)}
+      </div>
+      <div style={{flex:1}}/>
+      <div style={{padding:"9px 10px",background:"#F9FAFB",borderRadius:8,display:"flex",alignItems:"center",gap:8}}>
+        <div style={{width:26,height:26,borderRadius:"50%",background:"#6366F1",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:11,fontWeight:700}}>{designer.name[0].toUpperCase()}</div>
+        <div><div style={{fontSize:10.5,fontWeight:600,color:"#111827"}}>{designer.name}</div><div style={{fontSize:8.5,color:"#9CA3AF"}}>{designer.email}</div></div>
+      </div>
+    </aside>
+    <main style={{flex:1,minWidth:0,overflow:"auto"}}>
+      {view==="queue"&&<QueueView/>}
+      {view==="workspace"&&<WorkspaceView/>}
+      {view==="profile"&&<ProfileView/>}
+    </main>
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
